@@ -1,0 +1,18 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>潭酒 · 湖南驻店</title><style>body{margin:auto;max-width:680px;padding:16px;background:#f5f2f8;color:#301c40;font:16px system-ui}header,section{padding:20px;border-radius:20px;background:white;margin-bottom:12px}header{background:#492762;color:white}h1{font-size:24px}li{padding:10px;border-bottom:1px solid #eee}a{color:inherit}</style><header><a href="../">返回驻店数据平台</a><h1>潭酒 · 湖南驻店</h1>城市榜单</header><section><h2>城市驻店排行榜</h2><small id="date"></small><ol id="stay"></ol></section><section><h2>启明星城市榜</h2><ol id="vip"></ol></section><script>
+async function render(id,folder,unit){
+ const panel=document.getElementById(id);
+ try{
+  const response=await fetch('./data/'+encodeURIComponent(folder)+'/data.json',{cache:'no-store'});
+  if(!response.ok)throw new Error();
+  const data=await response.json();
+  if(data.updated)document.getElementById('date').textContent='数据更新于 '+data.updated.slice(0,10);
+  for(const row of data.rows){
+   const item=document.createElement('li');
+   item.textContent=row.city+' · '+row.count+' '+unit;
+   panel.append(item);
+  }
+  if(!data.rows.length)panel.textContent='当前数据包暂无记录';
+ }catch{panel.textContent='榜单加载失败，请刷新重试';}
+}
+render('stay','驻店排行榜','场');render('vip','启明星城市榜','人');
+</script></html>
