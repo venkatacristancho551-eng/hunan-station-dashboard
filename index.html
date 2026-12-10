@@ -1,4 +1,4 @@
-<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>潭酒 · 湖南驻店</title><style>body{margin:auto;max-width:680px;padding:16px;background:#f5f2f8;color:#301c40;font:16px system-ui}header,section{padding:20px;border-radius:20px;background:white;margin-bottom:12px}header{background:#492762;color:white}h1{font-size:24px}li{padding:10px;border-bottom:1px solid #eee}a{color:inherit}</style><header><a href="../">返回驻店数据平台</a><h1>潭酒 · 湖南驻店</h1>城市榜单</header><section><h2>城市驻店排行榜</h2><small id="date"></small><ol id="stay"></ol></section><section><h2>启明星城市榜</h2><ol id="vip"></ol></section><script>
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>潭酒 · 湖南驻店</title><style>body{margin:auto;max-width:680px;padding:16px;background:#f5f2f8;color:#301c40;font:16px system-ui}header,section{padding:20px;border-radius:20px;background:white;margin-bottom:12px}header{background:#492762;color:white}h1{font-size:24px}li{padding:10px;border-bottom:1px solid #eee}a{color:inherit}select{font:inherit;padding:8px;border:1px solid #dacbe3;border-radius:10px}article{padding:12px 0;border-bottom:1px solid #eee}article b{display:block;margin-bottom:4px}</style><header><a href="../">返回驻店数据平台</a><h1>潭酒 · 湖南驻店</h1>城市榜单</header><section><h2>城市月度报表</h2><label>月份 <select id="month"></select></label> <label>产品线 <select id="line"><option>1935</option><option>真年份</option></select></label><div id="monthly" aria-live="polite"></div></section><section><h2>城市驻店排行榜</h2><small id="date"></small><ol id="stay"></ol></section><section><h2>启明星城市榜</h2><ol id="vip"></ol></section><script>
 async function render(id,folder,unit){
  const panel=document.getElementById(id);
  try{
@@ -15,4 +15,26 @@ async function render(id,folder,unit){
  }catch{panel.textContent='榜单加载失败，请刷新重试';}
 }
 render('stay','驻店排行榜','场');render('vip','启明星城市榜','人');
+async function monthly(){
+ const panel=document.getElementById('monthly'), month=document.getElementById('month'), line=document.getElementById('line');
+ try{
+  const response=await fetch('./data/monthly.json',{cache:'no-store'});
+  if(!response.ok)throw Error();
+  const rows=await response.json();
+  for(const value of [...new Set(rows.map(r=>r.month))].sort().reverse())month.add(new Option(value,value));
+  function draw(){
+   panel.replaceChildren();
+   const matches=rows.filter(r=>r.month===month.value&&r.line===line.value).sort((a,b)=>b.events-a.events);
+   for(const r of matches){
+    const card=document.createElement('article'), title=document.createElement('b');
+    title.textContent=r.city;
+    card.append(title,'驻店 '+r.events+' 场 · 售卖 '+r.sales+' 瓶 · 开瓶 '+r.scans+' 瓶 · 订单 '+r.orders+' 笔 · 发货 '+r.purchase+' 瓶');
+    panel.append(card);
+   }
+   if(!matches.length)panel.textContent='该月份暂无记录';
+  }
+  month.onchange=line.onchange=draw;draw();
+ }catch{panel.textContent='月度报表加载失败，请刷新重试';}
+}
+monthly();
 </script></html>
