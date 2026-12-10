@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#492762"><link rel="manifest" href="manifest.webmanifest"><title>湖南省驻店数据平台</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f3f8;color:#261b31;font:16px system-ui,sans-serif}main{max-width:860px;margin:auto;padding:16px 16px max(24px,env(safe-area-inset-bottom))}header,section,article{padding:18px;border-radius:20px;background:white;margin-bottom:12px}header{background:#492762;color:white}h1{font-size:24px;margin:0 0 8px}h2{font-size:19px}button,input,select{font:inherit;min-height:44px;border:1px solid #d9cde3;border-radius:12px;padding:8px 12px;background:white;color:inherit}button{cursor:pointer}button.primary{background:#633986;color:white;border:0}label{display:grid;gap:5px}form,.controls,.metrics{display:grid;gap:9px;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr))}input,select{width:100%}nav{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}.metrics span{background:#f6effa;border-radius:12px;padding:9px}.metrics b{display:block;font-size:18px}small{color:#695874}summary{cursor:pointer;padding:9px 0}.scroll{overflow:auto}table{border-collapse:collapse;white-space:nowrap}td,th{padding:8px;border-bottom:1px solid #eee;text-align:left}#status{min-height:24px;color:#743462}[hidden]{display:none!important}
+</style>
+<main><header><h1>湖南省驻店数据平台</h1><div id="profile">潭酒 · 手机工作台</div></header>
+<section id="login"><form id="auth"><label>账号<input name="login" required autocomplete="username"></label><label>密码<input name="password" required type="password" autocomplete="current-password"></label><button class="primary">登录</button></form><details><summary>连接设置</summary><label>HTTPS 服务地址<input id="endpoint" type="url" placeholder="https://业务服务域名"></label></details></section>
+<div id="app" hidden><nav id="tabs"><button data-mode="门店">门店</button><button data-mode="驻店">驻店</button><button data-mode="至尊">至尊网点</button><button data-mode="进货">订单</button><button data-mode="开瓶">开瓶</button><button id="logout">退出</button></nav>
+<section><form id="filters"><label>月份<select name="month"><option>累计</option></select></label><label>产品线<select name="line"><option>全部</option><option>1935</option><option>真年份</option></select></label><label>维度<select name="group"><option>门店</option><option>人员</option><option>商家</option></select></label><label>城市<select name="city"><option>全部</option></select></label><label>搜索<input name="q" type="search" placeholder="门店、人员或商家"></label><button class="primary">查询</button></form></section><div id="results"></div></div><p id="status" role="status"></p></main>
+<script>
+const byId=id=>document.getElementById(id);
+const endpoint=byId('endpoint'), filters=byId('filters'), auth=byId('auth');
+const status=byId('status'), results=byId('results');
+const local=['localhost','127.0.0.1'].includes(location.hostname);
+let token='', apiOrigin='', mode='门店', version=0;
+endpoint.value=localStorage.getItem('tanjiu-api')||'';
+function origin(){
+ const url=new URL(endpoint.value.trim()||location.origin);
+ if(url.protocol!=='https:'&&!(local&&url.origin===location.origin))throw Error('请填写 HTTPS 服务地址');
+ if(url.username||url.password||url.pathname!=='/'||url.search||url.hash)throw Error('请填写服务域名，无需路径');
+ if(url.hostname.endsWith('.github.io'))throw Error('请在连接设置中填写业务后端地址');
+ return url.origin;
+}
+async function request(path,body){
+ const r=await fetch(apiOrigin+path,{method:body?'POST':'GET',headers:{...(body?{'Content-Type':'application/json'}:{}),...(token?{Authorization:'Bearer '+token}:{})},body:body?JSON.stringify(body):undefined,cache:'no-store',redirect:'error'});
+ const data=await r.json();
+ if(r.status===401&&token)logout();
+ if(!r.ok)throw Error(data.error||'请求失败');
+ return data;
+}
+function logout(){
+ ++version;token='';results.replaceChildren();auth.reset();byId('login').hidden=false;byId('app').hidden=true;byId('profile').textContent='潭酒 · 手机工作台';
+}
+function options(select,values){
+ const previous=select.value;
+ select.replaceChildren(...[...new Set(values)].map(x=>new Option(x,x)));
+ if(values.includes(previous))select.value=previous;
+}
+auth.onsubmit=async e=>{
+ e.preventDefault();status.textContent='正在登录…';const button=auth.querySelector('button');button.disabled=true;
+ try{
+  apiOrigin=origin();
+  const d=await request('/auth/login',Object.fromEntries(new FormData(auth)));
+  token=d.token;localStorage.setItem('tanjiu-api',endpoint.value.trim());auth.reset();
+  byId('profile').textContent=d.name+' · '+(d.scope.cities||[d.scope.city]).filter(Boolean).join('、');
+  options(filters.elements.city,['全部',...(d.scope.cities||[]).filter(Boolean)]);
+  byId('login').hidden=true;byId('app').hidden=false;await load();
+ }catch(err){status.textContent=err.message;}finally{button.disabled=false;}
+};
+byId('logout').onclick=logout;
+byId('tabs').onclick=e=>{if(!e.target.dataset.mode)return;mode=e.target.dataset.mode;if(mode==='至尊')filters.elements.group.value='门店';load();};
+filters.onsubmit=e=>{e.preventDefault();load();};
+const fields=[['stayText','驻店场次'],['salesText','现场售卖（瓶）'],['scanText','开瓶（瓶）'],['orderText','订单（笔）'],['purchaseText','发货（瓶）'],['amountText','订单金额']];
+function element(tag,text){const node=document.createElement(tag);node.textContent=text;return node;}
+async function load(){
+ const seq=++version;const q=new URLSearchParams(new FormData(filters));q.set('mode',mode);
+ filters.elements.group.disabled=mode==='至尊';if(mode==='至尊')q.set('group','门店');
+ status.textContent='正在读取…';results.replaceChildren();
+ for(const b of byId('tabs').querySelectorAll('[data-mode]')){b.classList.toggle('primary',b.dataset.mode===mode);b.setAttribute('aria-pressed',b.dataset.mode===mode);}
+ try{
+  const d=await request('/analytics?'+q);if(seq!==version)return;
+  if(d.months)options(filters.elements.month,d.months);
+  if(d.authorizedCities?.length)options(filters.elements.city,['全部',...d.authorizedCities]);
+  results.append(element('h2',mode+' · '+q.get('month')));
+  if(d.missing?.length)results.append(element('p',d.missing.join(' / ')));
+  for(const r of d.rows){
+   const card=element('article','');card.append(element('h2',r.name),element('small',[r.city,r.subtitle,r.entityLine].filter(Boolean).join(' · ')));
+   const metrics=element('div','');metrics.className='metrics';
+   for(const [key,label] of fields){const box=element('span',label);box.append(element('b',r[key]??'待补齐'));metrics.append(box);}
+   const detail=element('details','');detail.append(element('summary','查看逐月趋势'));
+   const body=element('div','');body.className='scroll';detail.append(body);
+   detail.ontoggle=async()=>{if(!detail.open||detail.dataset.loaded)return;body.textContent='正在读取…';
+    const params=new URLSearchParams(q);params.set('entity',r.entityId);params.set('entityLine',r.entityLine);
+    try{const trend=await request('/trend?'+params);const table=element('table','');const head=table.createTHead().insertRow();head.append(element('th','月份'));for(const name of Object.values(trend.labels))head.append(element('th',name));
+     const rows=table.createTBody();for(const point of trend.points){const row=rows.insertRow();row.insertCell().textContent=point.short;for(const key of Object.keys(trend.labels))row.insertCell().textContent=point[key]??'待补齐';}
+     body.replaceChildren(table);detail.dataset.loaded='1';
+    }catch(err){body.textContent=err.message;}
+   };
+   card.append(metrics,detail);results.append(card);
+  }
+  status.textContent=d.rows.length?'显示 '+d.rows.length+' 项，共 '+d.totalGroups+' 项。可按关键词查找。':'当前筛选没有记录';
+ }catch(err){if(seq===version||!token)status.textContent=err.message;}
+}
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});
+</script></html>
